@@ -12,5 +12,5 @@ Click the **Fork** button at the top of the repo to create your own copy.
 
 ### 2. Clone Your Fork
 ```bash
-git clone https://github.com/cosmas/twitterplus.git
+git clone https://github.com/cosmasonyekwelu/twitterplus.git
 cd twitterplus
