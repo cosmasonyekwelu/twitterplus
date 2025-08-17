@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Twitter Plus
 
 A modern Twitter/X-style app with:
@@ -62,3 +63,7 @@ A modern Twitter/X-style app with:
 - Node.js 18+
 - MongoDB (local/Atlas)
 - Google Gemini API key (optional, for Grok)
+=======
+# twitterplus
+Twitter Plus 🚀 — A modern Twitter/X clone built with React, Node.js, MongoDB, and Tailwind CSS. Features JWT authentication, real-time DMs, AI-powered search (Google Gemini), and a responsive UI with dark mode.
+>>>>>>> 7773717905d51c8fddcdece755e049a1fb2f7da1
