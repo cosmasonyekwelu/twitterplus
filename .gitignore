@@ -1,0 +1,44 @@
+# --- Global ---
+.DS_Store
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.swp
+
+# --- Env / Secrets ---
+.env
+.env.*.local
+
+# --- Node / Monorepo ---
+node_modules/
+package-lock.json
+pnpm-lock.yaml
+
+# --- Coverage / Reports ---
+coverage/
+*.lcov
+
+# --- Build Artifacts ---
+dist/
+build/
+
+# --- Editor / IDE ---
+.vscode/
+.idea/
+
+# --- Server (Express) ---
+server/node_modules/
+server/uploads/
+server/.eslintcache
+
+# --- Client (Vite + React) ---
+client/node_modules/
+client/dist/
+client/.vite/
+client/.eslintcache
+
+# --- OS / Misc ---
+Thumbs.db
