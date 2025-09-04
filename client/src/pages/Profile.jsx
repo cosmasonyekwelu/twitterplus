@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+// src/pages/Profile.jsx
+import { useEffect, useMemo, useRef, useState } from "react";
 import API from "../services/api";
 import Sidebar from "../components/Sidebar";
 import TweetList from "../components/TweetList";
@@ -13,116 +14,194 @@ import {
   FaBirthdayCake,
 } from "react-icons/fa";
 
-// Turn "/uploads/a.png" → "http://localhost:3000/uploads/a.png"
+/* ------------------------- helpers ------------------------- */
 function toAbs(path) {
   if (!path) return "";
   if (/^https?:\/\//i.test(path)) return path;
-  const api = (API?.defaults?.baseURL || "").replace(/\/+$/, ""); // e.g. http://localhost:3000/api
-  const origin = api.replace(/\/api$/i, "");                      // http://localhost:3000
+  const api = (API?.defaults?.baseURL || "").replace(/\/+$/, "");
+  const origin = api.replace(/\/api$/i, "");
   const p = path.startsWith("/") ? path : `/${path}`;
   return `${origin}${p}`;
 }
-const mapImages = (imgs) =>
-  (Array.isArray(imgs) ? imgs : imgs ? [imgs] : []).map(toAbs);
+const mapImages = (imgs) => (Array.isArray(imgs) ? imgs : imgs ? [imgs] : []).map(toAbs);
+const isCancel = (e) =>
+  e?.code === "ERR_CANCELED" ||
+  e?.name === "CanceledError" ||
+  String(e?.message || "").toLowerCase() === "canceled";
 
+function shapeTweet(t) {
+  const u = t?.user || {};
+  return {
+    ...t,
+    images: mapImages(t?.images),
+    user: { ...u, avatar: toAbs(u?.avatar) || "/default-avatar.svg" },
+  };
+}
+const hasId = (x) => x !== undefined && x !== null && String(x) !== "undefined";
+
+/* ------------------------- page ------------------------- */
 export default function Profile() {
+  // core data
   const [me, setMe] = useState(null);
-  const [tweets, setTweets] = useState([]);
+  const [tweetsAuthored, setTweetsAuthored] = useState([]); // my tweets from /profile
+  const [universeTweets, setUniverseTweets] = useState([]); // one feed we filter for likes/retweets
+
+  // right sidebar
   const [users, setUsers] = useState([]);
   const [trends, setTrends] = useState([]);
+
+  // ui state
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [editOpen, setEditOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("posts"); // posts | replies | media | likes
+  const [activeTab, setActiveTab] = useState("posts"); // posts | replies | media | likes | retweets
 
-  // Load profile + right sidebar data
+  const bootAbort = useRef(null);
+
+  // init tab from URL
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const qTab = (url.searchParams.get("tab") || "").toLowerCase();
+    if (["posts", "replies", "media", "likes", "retweets"].includes(qTab)) {
+      setActiveTab(qTab);
+    }
+  }, []);
+
+  // reflect tab to URL
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("tab") !== activeTab) {
+      url.searchParams.set("tab", activeTab);
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, [activeTab]);
+
+  /* ------------------------- bootstrap load ------------------------- */
   const load = async () => {
+    bootAbort.current?.abort?.();
+    const controller = new AbortController();
+    bootAbort.current = controller;
+
     try {
       setLoading(true);
       setErr("");
 
-      // Profile (with tweets)
-      const res = await API.get("/profile");
+      // 1) /profile (gives me + my authored tweets)
+      const res = await API.get("/profile", { signal: controller.signal });
       const data = res.data || {};
       setMe({
         ...data,
         avatar: data.avatar ? toAbs(data.avatar) : "/default-avatar.svg",
         coverPhoto: data.coverPhoto ? toAbs(data.coverPhoto) : "/default-cover.svg",
       });
+      const myList = Array.isArray(data.tweets) ? data.tweets : [];
+      setTweetsAuthored(myList.map(shapeTweet));
 
-      const list = Array.isArray(data.tweets) ? data.tweets : [];
-      setTweets(
-        list.map((t) => ({
-          ...t,
-          images: mapImages(t.images),
-          user: { ...(t.user || {}), avatar: toAbs(t.user?.avatar) || "/default-avatar.svg" },
-        }))
-      );
-
-      // Right sidebar: users to follow
+      // 2) one universe feed to compute Likes/Retweets tabs (avoid probing unknown routes)
       try {
-        const uRes = await API.get("/users/random?limit=3");
-        const arr = Array.isArray(uRes.data) ? uRes.data : [];
-        setUsers(
-          arr.map((u) => ({
-            ...u,
-            avatar: toAbs(u.avatar) || "/default-avatar.svg",
-          }))
-        );
+        // if your backend uses /feed or /timeline instead, change the line below to that single known endpoint
+        const feed = await API.get("/tweets?limit=200", { signal: controller.signal });
+        const raw = feed?.data || [];
+        const arr = Array.isArray(raw?.tweets) ? raw.tweets : Array.isArray(raw) ? raw : [];
+        setUniverseTweets(arr.map(shapeTweet));
       } catch (e) {
-        console.warn("users/random failed", e);
+        if (!isCancel(e)) console.warn("Universe feed unavailable, Likes/Retweets tabs will be empty.");
+        setUniverseTweets([]);
+      }
+
+      // right rail
+      try {
+        const uRes = await API.get("/users/random?limit=3", { signal: controller.signal });
+        const arr = Array.isArray(uRes.data) ? uRes.data : [];
+        setUsers(arr.map((u) => ({ ...u, avatar: toAbs(u.avatar) || "/default-avatar.svg" })));
+      } catch (e) {
+        if (!isCancel(e)) console.warn("users/random failed", e);
         setUsers([]);
       }
 
-      // Right sidebar: trends
       try {
-        const tRes = await API.get("/trends");
+        const tRes = await API.get("/trends", { signal: controller.signal });
         const arr = Array.isArray(tRes.data) ? tRes.data : tRes.data?.trends || [];
         setTrends(arr);
       } catch (e) {
+        if (!isCancel(e)) console.warn("trends failed", e);
         setTrends([]);
       }
     } catch (e) {
-      console.error("profile load", e);
-      setErr("Failed to load profile");
+      if (!isCancel(e)) {
+        console.error("profile load", e);
+        setErr(e?.response?.data?.message || "Failed to load profile");
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    return () => bootAbort.current?.abort?.();
+  }, []);
 
-  // counts for TweetList
+  /* ------------------------- derived lists & counts ------------------------- */
+  const myId = me?._id || me?.id;
+
+  // compute liked/retweeted from the universe feed
+  const likedTweets = useMemo(() => {
+    if (!hasId(myId)) return [];
+    return universeTweets.filter((t) => {
+      const likes = Array.isArray(t.likes) ? t.likes.map(String) : [];
+      return likes.includes(String(myId)) || likes.includes("me");
+    });
+  }, [universeTweets, myId]);
+
+  const retweetedTweets = useMemo(() => {
+    if (!hasId(myId)) return [];
+    return universeTweets.filter((t) => {
+      const rts = Array.isArray(t.retweets) ? t.retweets.map(String) : [];
+      return rts.includes(String(myId)) || rts.includes("me");
+    });
+  }, [universeTweets, myId]);
+
+  const currentTweets = useMemo(() => {
+    if (activeTab === "likes") return likedTweets;
+    if (activeTab === "retweets") return retweetedTweets;
+    if (activeTab === "replies") return tweetsAuthored.filter((t) => !!t.replyTo);
+    if (activeTab === "media")
+      return tweetsAuthored.filter((t) => Array.isArray(t.images) && t.images.length > 0);
+    return tweetsAuthored.filter((t) => !t.replyTo); // posts
+  }, [activeTab, tweetsAuthored, likedTweets, retweetedTweets]);
+
   const counts = useMemo(() => {
     const replies = {};
     const likes = {};
     const rts = {};
-    for (const t of tweets) {
+    for (const t of currentTweets) {
       if (t.replyTo) replies[t.replyTo] = (replies[t.replyTo] || 0) + 1;
       likes[t._id] = Array.isArray(t.likes) ? t.likes.length : 0;
       rts[t._id] = Array.isArray(t.retweets) ? t.retweets.length : 0;
     }
     return { replies, likes, rts, bms: {} };
-  }, [tweets]);
+  }, [currentTweets]);
 
-  const refreshTweetsOnly = async () => {
+  /* ------------------------- actions ------------------------- */
+  // After like/retweet, refresh both my authored list (for counts) and the universe
+  const refreshData = async () => {
     try {
       const res = await API.get("/profile");
       const list = Array.isArray(res.data?.tweets) ? res.data.tweets : [];
-      setTweets(
-        list.map((t) => ({
-          ...t,
-          images: mapImages(t.images),
-          user: { ...(t.user || {}), avatar: toAbs(t.user?.avatar) || "/default-avatar.svg" },
-        }))
-      );
+      setTweetsAuthored(list.map(shapeTweet));
+    } catch {}
+    try {
+      const feed = await API.get("/tweets?limit=200");
+      const raw = feed?.data || [];
+      const arr = Array.isArray(raw?.tweets) ? raw.tweets : Array.isArray(raw) ? raw : [];
+      setUniverseTweets(arr.map(shapeTweet));
     } catch {}
   };
 
-  // Tweet actions
-  const like = async (id) => { await API.post(`/tweets/like/${id}`).catch(()=>{}); await refreshTweetsOnly(); };
-  const rt   = async (id) => { await API.post(`/tweets/retweet/${id}`).catch(()=>{}); await refreshTweetsOnly(); };
-  const bm   = async (id) => { await API.post(`/tweets/bookmark/${id}`).catch(()=>{}); };
+  const like = async (id) => { try { await API.post(`/tweets/like/${id}`); } catch {} await refreshData(); };
+  const rt   = async (id) => { try { await API.post(`/tweets/retweet/${id}`); } catch {} await refreshData(); };
+  const bm   = async (id) => { try { await API.post(`/tweets/bookmark/${id}`); } catch {} };
   const replyGo = (id) => { window.location.href = `/tweet/${id}`; };
   const share = (id) => {
     const url = `${window.location.origin}/tweet/${id}`;
@@ -130,7 +209,7 @@ export default function Profile() {
     alert("Link copied!");
   };
 
-  // Formatters
+  /* ------------------------- formatters ------------------------- */
   const joinDate = useMemo(() => {
     const d = me?.dateRegistered || me?.createdAt;
     if (!d) return "";
@@ -143,27 +222,19 @@ export default function Profile() {
     if (!d) return "";
     const dt = new Date(d);
     if (Number.isNaN(dt.getTime())) return "";
-    return dt.toLocaleDateString(undefined, {
-      month: "long",
-      day: "numeric",
-      year: "numeric",
-    });
+    return dt.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
   }, [me]);
 
-  // Client-side tab filter
-  const filteredTweets = useMemo(() => {
-    if (activeTab === "posts") return tweets.filter((t) => !t.replyTo);
-    if (activeTab === "replies") return tweets.filter((t) => !!t.replyTo);
-    if (activeTab === "media") return tweets.filter((t) => Array.isArray(t.images) && t.images.length > 0);
-    return tweets.filter((t) => !t.replyTo);
-  }, [tweets, activeTab]);
+  const authoredPostsCount = useMemo(
+    () => tweetsAuthored.filter((t) => !t.replyTo).length,
+    [tweetsAuthored]
+  );
 
+  /* ------------------------- render ------------------------- */
   return (
     <div className="flex min-h-screen bg-black text-white">
-      {/* Left sidebar */}
       <Sidebar />
 
-      {/* Center column */}
       <main className="flex-1 border-x border-gray-800 max-w-2xl">
         {/* Header */}
         <div className="sticky top-0 z-10 bg-black/80 backdrop-blur p-4 border-b border-gray-800 flex items-center gap-4">
@@ -172,7 +243,7 @@ export default function Profile() {
           </button>
           <div>
             <div className="font-bold text-xl">{me?.name || me?.username || "Profile"}</div>
-            <div className="text-gray-500 text-sm">{tweets.filter(t=>!t.replyTo).length} Posts</div>
+            <div className="text-gray-500 text-sm">{authoredPostsCount} Posts</div>
           </div>
         </div>
 
@@ -183,7 +254,7 @@ export default function Profile() {
               src={me?.coverPhoto || "/default-cover.svg"}
               alt="cover"
               className="w-full h-48 object-cover"
-              onError={(e) => (e.currentTarget.src = "/default-cover.svg")}
+              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/default-cover.svg"; }}
             />
           </div>
           <div className="absolute -bottom-16 left-4">
@@ -268,6 +339,7 @@ export default function Profile() {
             { key: "replies", label: "Replies" },
             { key: "media", label: "Media" },
             { key: "likes", label: "Likes" },
+            { key: "retweets", label: "Retweets" },
           ].map((t) => (
             <button
               key={t.key}
@@ -285,22 +357,27 @@ export default function Profile() {
         {loading && <div className="p-6 text-gray-400">Loading…</div>}
         {err && <div className="p-6 text-red-400">{err}</div>}
         {!loading && !err && (
-          <TweetList
-            tweets={filteredTweets}
-            counts={counts}
-            onLike={like}
-            onRetweet={rt}
-            onBookmark={bm}
-            onReply={replyGo}
-            onShare={share}
-          />
+          <>
+            {currentTweets.length === 0 && (
+              <div className="p-6 text-gray-500">Nothing to show here yet.</div>
+            )}
+            {currentTweets.length > 0 && (
+              <TweetList
+                tweets={currentTweets}
+                counts={counts}
+                onLike={like}
+                onRetweet={rt}
+                onBookmark={bm}
+                onReply={replyGo}
+                onShare={share}
+              />
+            )}
+          </>
         )}
       </main>
 
-      {/* RIGHT SIDEBAR */}
       <RightSidebar users={users} trends={trends} />
 
-      {/* Edit modal */}
       {editOpen && me && (
         <ProfileEditModal
           initial={{
@@ -311,7 +388,10 @@ export default function Profile() {
             dob: me.dob ? new Date(me.dob).toISOString().slice(0, 10) : "",
           }}
           onClose={() => setEditOpen(false)}
-          onSaved={async () => { setEditOpen(false); await load(); }}
+          onSaved={async () => {
+            setEditOpen(false);
+            await load();
+          }}
         />
       )}
     </div>

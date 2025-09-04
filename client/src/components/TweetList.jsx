@@ -1,5 +1,5 @@
 // src/components/TweetList.jsx
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   FaRegComment,
   FaRetweet,
@@ -32,8 +32,8 @@ export default function TweetList({
   onUpdated, // optional: parent patch/refetch on edit success
   onDeleted, // optional: parent patch/refetch on delete success
 }) {
-  const { auth } = useAuth();
-  const myId = auth?.user?._id || auth?.user?.id;
+  const { user: authUser } = useAuth() || {};
+  const myId = authUser?._id || authUser?.id;
 
   const rCount = counts.replies || {};
   const lCount = counts.likes || {};
@@ -72,17 +72,17 @@ export default function TweetList({
     });
     closeMenu();
   };
+
   const cancelEdit = () =>
     setEditState({ open: false, tweet: null, content: "", files: [], replace: false, busy: false });
 
   const onPickEditFiles = (e) => {
-    const picked = Array.from(e.target.files || []).filter((f) =>
-      /^image\//i.test(f.type)
-    );
+    const picked = Array.from(e.target.files || []).filter((f) => /^image\//i.test(f.type));
     const next = [...editState.files, ...picked].slice(0, 4);
     setEditState((s) => ({ ...s, files: next }));
     e.target.value = "";
   };
+
   const removeEditFile = (idx) =>
     setEditState((s) => ({ ...s, files: s.files.filter((_, i) => i !== idx) }));
 
@@ -122,12 +122,12 @@ export default function TweetList({
   return (
     <>
       <ul>
-        {tweets.map((t) => {
+        {(Array.isArray(tweets) ? tweets : []).map((t) => {
           const u = t.user || {};
           const userId = u._id || u.id;
           const username = u.username || "user";
           const displayName = u.name || username;
-          const id = t._id;
+          const id = t._id || t.id;
 
           // counts with fallbacks
           const repliesVal = rCount[id] ?? 0;
@@ -139,7 +139,8 @@ export default function TweetList({
           const avatar = toAbs(u.avatar) || "/default-avatar.svg";
           const images = normImages(t.images);
 
-          const isMine = useMemo(() => String(myId) === String(userId), [myId, userId]);
+          // ❗ KEY FIX: no hooks inside map; compute isMine as plain boolean
+          const isMine = myId != null && String(myId) === String(userId);
 
           return (
             <li key={id} className="border-b border-gray-800 p-4">
@@ -158,10 +159,7 @@ export default function TweetList({
 
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
-                    <Link
-                      to={userId ? `/user/${userId}` : "#"}
-                      className="font-bold hover:underline"
-                    >
+                    <Link to={userId ? `/user/${userId}` : "#"} className="font-bold hover:underline">
                       {displayName}
                     </Link>
                     <span className="text-gray-500">@{username}</span>
@@ -210,17 +208,17 @@ export default function TweetList({
                     </div>
                   )}
 
-                  <div className="mt-1 whitespace-pre-wrap">{t.content}</div>
+                  <div className="mt-1 whitespace-pre-wrap">{t.content || t.text || ""}</div>
 
                   {/* media */}
                   {images.length > 0 && (
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       {images.map((src, i) => (
                         <img
-                          key={i}
+                          key={`${id}-img-${i}`}
                           src={src}
                           alt=""
-                          className="rounded-xl border border-gray-800 object-cover"
+                          className="rounded-xl border border-gray-800 object-cover max-h-80"
                           onError={(e) => {
                             e.currentTarget.style.display = "none";
                           }}
@@ -285,9 +283,7 @@ export default function TweetList({
               className="w-full bg-black text-white border border-gray-800 rounded-lg p-3 min-h-[120px]"
               maxLength={280}
               value={editState.content}
-              onChange={(e) =>
-                setEditState((s) => ({ ...s, content: e.target.value }))
-              }
+              onChange={(e) => setEditState((s) => ({ ...s, content: e.target.value }))}
               disabled={editState.busy}
             />
 
@@ -308,9 +304,7 @@ export default function TweetList({
                 <input
                   type="checkbox"
                   checked={editState.replace}
-                  onChange={(e) =>
-                    setEditState((s) => ({ ...s, replace: e.target.checked }))
-                  }
+                  onChange={(e) => setEditState((s) => ({ ...s, replace: e.target.checked }))}
                   disabled={editState.busy}
                 />
                 Replace existing images

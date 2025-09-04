@@ -1,3 +1,4 @@
+// src/App.jsx
 import { Routes, Route } from "react-router-dom";
 import LandingPage from "./pages/LandingPage";
 import SignUp from "./pages/SignUp";
@@ -17,8 +18,10 @@ import Premium from "./pages/Premium";
 import VerifiedOrgs from "./pages/VerifiedOrgs";
 import Profile from "./pages/Profile";
 import More from "./pages/More";
-import ProtectedRoute from "./components/ProtectedRoute";
+
 import { AuthProvider } from "./context/AuthContext";
+import { OnlyGuests, RequireAuth } from "./routes/Guards.jsx"; // <-- new guards
+
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./App.css";
@@ -37,28 +40,35 @@ export default function App() {
         pauseOnHover
         theme="colored"
       />
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/signup" element={<SignUp />} />
-        <Route path="/signin" element={<SignIn />} />
 
-        <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
-        <Route path="/tweet/:id" element={<ProtectedRoute><Tweet /></ProtectedRoute>} />
-        <Route path="/compose" element={<ProtectedRoute><Compose /></ProtectedRoute>} />
-<Route path="/user/:id" element={<ProtectedRoute><UserPage /></ProtectedRoute>} />
-        <Route path="/explore" element={<ProtectedRoute><Explore /></ProtectedRoute>} />
-        <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
-        <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
-        <Route path="/grok" element={<ProtectedRoute><Grok /></ProtectedRoute>} />
-        <Route path="/bookmarks" element={<ProtectedRoute><Bookmarks /></ProtectedRoute>} />
-        <Route path="/communities" element={<ProtectedRoute><Communities /></ProtectedRoute>} />
-        <Route path="/premium" element={<ProtectedRoute><Premium /></ProtectedRoute>} />
-        <Route path="/verifiedOrgs" element={<ProtectedRoute><VerifiedOrgs /></ProtectedRoute>} />
-        <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-        <Route path="/more" element={<ProtectedRoute><More /></ProtectedRoute>} />
+      <Routes>
+        {/* Public-only: if logged in → redirect to /home */}
+        <Route element={<OnlyGuests />}>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/signup" element={<SignUp />} />
+          <Route path="/signin" element={<SignIn />} />
+        </Route>
+
+        {/* Private: requires auth */}
+        <Route element={<RequireAuth />}>
+          <Route path="/home" element={<Home />} />
+          <Route path="/tweet/:id" element={<Tweet />} />
+          <Route path="/compose" element={<Compose />} />
+          <Route path="/user/:id" element={<UserPage />} />
+          <Route path="/explore" element={<Explore />} />
+          <Route path="/notifications" element={<Notifications />} />
+          <Route path="/messages" element={<Messages />} />
+          <Route path="/grok" element={<Grok />} />
+          <Route path="/bookmarks" element={<Bookmarks />} />
+          <Route path="/communities" element={<Communities />} />
+          <Route path="/premium" element={<Premium />} />
+          <Route path="/verifiedOrgs" element={<VerifiedOrgs />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/more" element={<More />} />
+        </Route>
 
         <Route path="*" element={<NotFound />} />
       </Routes>
     </AuthProvider>
-  )
+  );
 }

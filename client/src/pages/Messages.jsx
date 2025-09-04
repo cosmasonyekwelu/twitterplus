@@ -1,6 +1,7 @@
 // src/pages/Messages.jsx
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FaSearch, FaPaperPlane } from "react-icons/fa";
+import { useSearchParams } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
 import RightSidebar from "../components/RightSidebar";
 import API from "../services/api";
@@ -19,8 +20,7 @@ const avatarSrc = (p) => {
     const base = (API?.defaults?.baseURL || "").replace(/\/+$/, "").replace(/\/api$/i, "");
     return `${base}${p}`;
   }
-  // Anything else (e.g. /default-avatar.svg) should be served by the frontend
-  return p;
+  return p; // e.g. /default-avatar.svg
 };
 
 const linkify = (text = "") =>
@@ -49,6 +49,8 @@ const normUser = (u) =>
 const isCancel = (e) =>
   e?.code === "ERR_CANCELED" || e?.name === "CanceledError" || String(e?.message || "").toLowerCase() === "canceled";
 
+const looksLikeMongoId = (s = "") => /^[0-9a-fA-F]{24}$/.test(s);
+
 /* ------------------------- backend helpers ------------------------- */
 async function fetchUserById(userId, signal) {
   try {
@@ -57,6 +59,24 @@ async function fetchUserById(userId, signal) {
   } catch {
     return null;
   }
+}
+
+// Try common username endpoints used elsewhere in your app
+async function fetchUserByUsername(username, signal) {
+  const u = (username || "").replace(/^@/, "");
+  const tryGet = async (url) => {
+    try {
+      const r = await API.get(url, { signal });
+      return normUser(r?.data || null);
+    } catch {
+      return null;
+    }
+  };
+  return (
+    (await tryGet(`/users/by-username/${encodeURIComponent(u)}`)) ||
+    (await tryGet(`/users/handle/${encodeURIComponent(u)}`)) ||
+    (await tryGet(`/users/${encodeURIComponent(u)}`)) // some backends allow this
+  );
 }
 
 async function svcGetConversations(signal) {
@@ -143,6 +163,8 @@ async function svcSearchUsers(q, signal) {
 
 /* ------------------------- component ------------------------- */
 export default function Messages() {
+  const [searchParams] = useSearchParams();
+
   // conversations (left)
   const [convos, setConvos] = useState([]);
   const [loadingConvos, setLoadingConvos] = useState(true);
@@ -254,6 +276,36 @@ export default function Messages() {
     }
   };
 
+  // AUTO-OPEN when arriving with ?to=<userId or @username>
+  useEffect(() => {
+    const to = (searchParams.get("to") || "").trim();
+    if (!to) return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    (async () => {
+      const target =
+        looksLikeMongoId(to)
+          ? await fetchUserById(to, controller.signal)
+          : await fetchUserByUsername(to, controller.signal);
+
+      if (cancelled) return;
+
+      if (!target?._id) {
+        setConvoErr("User not found for messaging.");
+        return;
+      }
+
+      await openThread(target);
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [searchParams]); // runs whenever the query string changes
+
   // send
   const onSend = async () => {
     const otherId = getId(activeUser);
@@ -353,7 +405,6 @@ export default function Messages() {
   const otherAvatar = avatarSrc(activeUser?.avatar) || DEFAULT_AVATAR;
   const myAvatar = avatarSrc(me?.avatar) || DEFAULT_AVATAR;
 
-  // one-time-safe onError fallback to default avatar
   const onImageError = (e) => {
     const img = e.currentTarget;
     if (img.dataset.fallback === "1") return;
@@ -389,7 +440,6 @@ export default function Messages() {
               {!!query && (
                 <div className="mt-3 border border-neutral-800 rounded-xl overflow-hidden">
                   {searching && <div className="p-3 text-sm text-gray-400">Searching…</div>}
-                  {/* Only real errors shown; “canceled” is ignored */}
                   {searchErr && <div className="p-3 text-sm text-red-400">{searchErr}</div>}
                   {!searching && !searchErr && results.length === 0 && (
                     <div className="p-3 text-sm text-gray-500">No users found</div>
@@ -510,7 +560,6 @@ export default function Messages() {
 
                   return (
                     <div key={m._id} className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
-                      {/* other avatar always left */}
                       {!mine && (
                         <img
                           src={otherAvatar}
@@ -520,7 +569,6 @@ export default function Messages() {
                         />
                       )}
 
-                      {/* bubble */}
                       <div className="max-w-[75%] px-4 py-2 rounded-2xl shadow" style={bubbleStyle}>
                         <div className="whitespace-pre-wrap break-words leading-relaxed" style={{ color: "inherit" }}>
                           {linkify(m.text || "")}
@@ -530,7 +578,6 @@ export default function Messages() {
                         </div>
                       </div>
 
-                      {/* my avatar always right */}
                       {mine && (
                         <img
                           src={myAvatar}

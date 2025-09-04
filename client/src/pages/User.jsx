@@ -5,7 +5,15 @@ import API from "../services/api";
 import Sidebar from "../components/Sidebar";
 import RightSidebar from "../components/RightSidebar";
 import TweetList from "../components/TweetList";
-import { FaCalendarAlt, FaLink, FaMapMarkerAlt, FaCheckCircle, FaArrowLeft, FaBirthdayCake } from "react-icons/fa";
+import {
+  FaCalendarAlt,
+  FaLink,
+  FaMapMarkerAlt,
+  FaCheckCircle,
+  FaArrowLeft,
+  FaBirthdayCake,
+  FaEnvelope,
+} from "react-icons/fa";
 
 // Make relative media paths absolute (e.g. "/uploads/a.png" → "http://localhost:3000/uploads/a.png")
 const toAbs = (path) => {
@@ -30,7 +38,8 @@ export default function User() {
   const [trends, setTrends] = useState([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);     // follow/block busy
+  const [dmBusy, setDmBusy] = useState(false); // messaging busy
 
   // local flags to disambiguate blocking directions
   const [iBlocked, setIBlocked] = useState(false);      // I have blocked them
@@ -86,7 +95,7 @@ export default function User() {
         const myBlocked = Array.isArray(me.blockedUsers) ? me.blockedUsers.map(String) : [];
         setIBlocked(myBlocked.includes(String(target._id)));
       } catch {
-        // if /profile is unavailable, keep current iBlocked state (best effort)
+        // best effort
       }
 
       // 2) tweets + right-rail in parallel
@@ -173,7 +182,6 @@ export default function User() {
   const toggleFollow = async () => {
     if (!user?._id || busy) return;
 
-    // Disallow follow if either direction is blocked (backend will 403 anyway)
     if (iBlocked || isBlockedByThem) {
       alert("Follow unavailable due to a block.");
       return;
@@ -198,7 +206,7 @@ export default function User() {
       const { data } = await API.post(`/users/${id}/follow`);
       const following = !!(data?.following ?? data?.isFollowing ?? wantFollow);
 
-      // best-effort reconcile with a fresh read
+      // reconcile with a fresh read
       try {
         const r = await API.get(`/users/${id}`);
         const p = r.data;
@@ -226,7 +234,6 @@ export default function User() {
     const prevIBlocked = iBlocked;
     const nextIBlocked = !iBlocked;
 
-    // optimistic: if I block, force not following; if I unblock, keep not-following
     setBusy(true);
     setIBlocked(nextIBlocked);
     setUser((u) => ({
@@ -238,7 +245,6 @@ export default function User() {
       const { data } = await API.post(`/users/${id}/block`);
       const serverBlocked = !!(data?.blocked ?? nextIBlocked);
 
-      // reconcile with live data
       try {
         const [targetRes, meRes] = await Promise.all([
           API.get(`/users/${id}`),
@@ -247,8 +253,8 @@ export default function User() {
         const p = targetRes.data;
         const me = meRes.data || {};
         const myBlocked = Array.isArray(me.blockedUsers) ? me.blockedUsers.map(String) : [];
-        setIsBlockedByThem(!!p?.isBlocked);           // they blocked me?
-        setIBlocked(myBlocked.includes(String(id)));  // I blocked them?
+        setIsBlockedByThem(!!p?.isBlocked);
+        setIBlocked(myBlocked.includes(String(id)));
         setUser((u) => ({
           ...u,
           isFollowing: !!p?.isFollowing && !myBlocked.includes(String(id)),
@@ -257,7 +263,6 @@ export default function User() {
         setIBlocked(serverBlocked);
       }
     } catch (e) {
-      // rollback on failure
       setIBlocked(prevIBlocked);
       setUser(prevUser);
       alert(e?.response?.data?.message || "Block/unblock failed");
@@ -266,7 +271,24 @@ export default function User() {
     }
   };
 
-  // tweet actions (optimistic where sensible)
+  // Start or open a DM thread with this user (no server calls here)
+  const startDM = () => {
+    if (!user?._id || dmBusy) return;
+
+    if (iBlocked || isBlockedByThem) {
+      alert("Messaging is unavailable due to a block.");
+      return;
+    }
+
+    setDmBusy(true);
+    try {
+      navigate(`/messages?to=${encodeURIComponent(user._id)}`);
+    } finally {
+      setDmBusy(false);
+    }
+  };
+
+  // tweet actions
   const like = async (id) => {
     setTweets((prev) =>
       prev.map((t) =>
@@ -281,7 +303,6 @@ export default function User() {
       )
     );
     try { await API.post(`/tweets/like/${id}`); } catch {
-      // revert if failed
       setTweets((prev) =>
         prev.map((t) =>
           t._id === id
@@ -374,6 +395,20 @@ export default function User() {
 
         {/* Action buttons */}
         <div className="flex justify-end p-4 mt-2 gap-2">
+          {/* Message */}
+          <button
+            onClick={startDM}
+            disabled={dmBusy || iBlocked || isBlockedByThem}
+            className={`rounded-full px-4 py-1.5 font-bold border border-gray-600 hover:bg-gray-800 flex items-center gap-2 ${
+              dmBusy || iBlocked || isBlockedByThem ? "opacity-60 cursor-not-allowed" : ""
+            }`}
+            title={iBlocked || isBlockedByThem ? "Messaging unavailable due to a block." : "Send a direct message"}
+            aria-disabled={dmBusy || iBlocked || isBlockedByThem}
+          >
+            {dmBusy ? "…" : (<><FaEnvelope className="inline-block" /> Message</>)}
+          </button>
+
+          {/* Block */}
           <button
             onClick={toggleBlock}
             disabled={busy}
