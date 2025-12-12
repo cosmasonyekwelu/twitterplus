@@ -18,4 +18,3 @@ git clone https://github.com/cosmasonyekwelu/twitterplus.git
 cd twitterplus
 ```
 
-If you want me to clean the entire file or full guide, paste the rest.
