@@ -1,4 +1,3 @@
-// routes/grokRoutes.js
 const express = require("express");
 const router = express.Router();
 const grok = require("../controllers/grokController");

@@ -6,7 +6,7 @@ A modern Twitter/X-style app with:
 - Tweets with images/video
 - DMs (realistic UI and read receipts)
 - Profiles, search, explore, trends, bookmarks, notifications
-- “Grok” AI Q&A (Google Gemini) with safe fallbacks
+- “Grok” AI Q&A (Groq) with safe fallbacks
 - Production-friendly Express API and MongoDB
 - React and Tailwind UI
 
@@ -18,7 +18,7 @@ A modern Twitter/X-style app with:
 - **Explore/Trends**: unauthenticated trends endpoint powers RightSidebar.
 - **Notifications**: mentions, follows, messages.
 - **Search**: people and tweets.
-- **Grok**: `/api/grok/ask` backed by Google Gemini (or mock mode for development).
+- **Grok**: `/api/grok/ask` backed by Groq API.
 - **Uploads**: static serving from `/uploads/*` (tweets and messages).
 - **CORS**: safe defaults for local development (Vite ports 5173/5174).
 
@@ -62,4 +62,4 @@ A modern Twitter/X-style app with:
 
 - Node.js 18+
 - MongoDB (local or Atlas)
-- Google Gemini API key (optional, for Grok)
+- Groq API key (for Grok)
