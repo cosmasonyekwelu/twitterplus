@@ -1,11 +1,16 @@
-// controllers/grokController.js
-const { generate } = require("../services/genai");
+const { askGrok } = require("../services/grok.service");
 
 function pickPrompt(req) {
   const b = req.body || {};
   const cands = [
-    b.q, b.prompt, b.text, b.message, b.content, b.query,
-    req.query?.q, req.query?.prompt
+    b.q,
+    b.prompt,
+    b.text,
+    b.message,
+    b.content,
+    b.query,
+    req.query?.q,
+    req.query?.prompt,
   ];
   const first = cands.find((v) => typeof v === "string" && v.trim());
   return first ? first.trim() : "";
@@ -14,39 +19,42 @@ function pickPrompt(req) {
 function withTimeout(promise, ms, label = "Operation") {
   return Promise.race([
     promise,
-    new Promise((_, rej) => setTimeout(() => rej(new Error(`${label} timeout`)), ms)),
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timeout`)), ms)
+    ),
   ]);
 }
 
 exports.ask = async (req, res) => {
-  let q; // Declare q outside try block so it's available in catch
   try {
-    q = pickPrompt(req);
-    if (!q) return res.status(400).json({ ok: false, message: "Missing prompt (q)" });
-    if (q.length > 8000) return res.status(413).json({ ok: false, message: "Prompt too long" });
+    const q = pickPrompt(req);
 
-    // Use your existing timeout logic - local AI might be slower initially
+    if (!q) {
+      return res.status(400).json({ ok: false, message: "Missing prompt" });
+    }
+
+    if (q.length > 8000) {
+      return res.status(413).json({ ok: false, message: "Prompt too long" });
+    }
+
     const text = await withTimeout(
-      generate(q, { temperature: 0.7 }),
-      60000, // Increased to 60 seconds for initial model loading
-      "Generation"
+      askGrok(q, { temperature: 0.7 }),
+      20000,
+      "Grok request"
     );
 
     return res.json({ ok: true, text });
   } catch (err) {
-    const raw = String(err?.message || err || "");
+    console.error("Grok error:", err);
+
     let status = 500;
-    let msg = raw || "Generation failed.";
+    let message = "Grok request failed";
 
-    if (/timeout/i.test(raw)) status = 504;
-    else if (/unauthorized|invalid api key|forbidden|permission/i.test(raw)) status = 401;
-    else if (/quota|rate|429/.test(raw)) status = 429;
-    else if (/bad request|400/.test(raw)) status = 400;
+    if (/timeout/i.test(err.message)) status = 504;
+    else if (/401|unauthorized|invalid api key/i.test(err.message))
+      status = 401;
+    else if (/429|rate/i.test(err.message)) status = 429;
 
-    console.error("Local AI ask error:", err);
-    
-    // Use q if available, otherwise use a generic message
-    const fallbackText = q ? `Fallback: ${q}` : "Request received but prompt was missing";
-    return res.json({ ok: true, text: fallbackText });
+    return res.status(status).json({ ok: false, message });
   }
 };

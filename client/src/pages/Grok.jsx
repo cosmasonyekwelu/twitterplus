@@ -71,7 +71,7 @@ export default function Grok() {
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Ask something…"
+                  placeholder="Ask Grok about trends, tweets, or topics"
                   className="flex-1 bg-neutral-900 text-white rounded-xl px-4 py-3 border border-gray-800 focus:outline-none focus:border-gray-600 caret-white"
                 />
                 <button
