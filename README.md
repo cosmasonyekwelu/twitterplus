@@ -26,7 +26,7 @@ A modern Twitter/X-style app with:
 
 - **Frontend**: React 18, React Router, Axios, TailwindCSS, react-icons, Vite
 - **Backend**: Node.js 18+, Express, Mongoose (MongoDB), Multer
-- **AI**: `@google/generative-ai` (Gemini)
+- **AI**: GROQ
 - **Auth**: custom middleware (`auth`) using JWT/cookies
 - **Styling**: Tailwind, dark theme
 

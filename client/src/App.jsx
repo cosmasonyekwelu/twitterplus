@@ -1,4 +1,3 @@
-// src/App.jsx
 import { Routes, Route } from "react-router-dom";
 import LandingPage from "./pages/LandingPage";
 import SignUp from "./pages/SignUp";
@@ -20,7 +19,7 @@ import Profile from "./pages/Profile";
 import More from "./pages/More";
 
 import { AuthProvider } from "./context/AuthContext";
-import { OnlyGuests, RequireAuth } from "./routes/Guards.jsx"; // <-- new guards
+import { OnlyGuests, RequireAuth } from "./routes/Guards.jsx"; 
 
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";

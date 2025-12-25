@@ -5,7 +5,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 export function RequireAuth() {
   const { token, loading } = useAuth();
   const loc = useLocation();
-  if (loading) return null;                  // show a spinner if you like
+  if (loading) return null;               
   if (!token) return <Navigate to="/signin" replace state={{ from: loc }} />;
   return <Outlet />;
 }
